@@ -1,0 +1,13 @@
+node_modules/
+dist/
+dist-electron/
+
+tmp-*/
+tmp-*.png
+tmp-*.pdf
+
+*.log
+.DS_Store
+Thumbs.db
+
+.vite/
