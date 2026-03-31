@@ -10,6 +10,8 @@ import {
   createImportedSlideRecord,
   createProjectDraft,
   createEmptyAnalysisResult,
+  createEmptyAudioAsset,
+  createEmptySubtitleAsset,
   createEmptyUserEdit,
   type AnalyzeSlideInput,
   type ProjectWorkspaceState,
@@ -48,6 +50,90 @@ const PPTX_FONT_MAPPING: Record<string, string> = {
   "PingFang TC": "Microsoft JhengHei",
   "Heiti TC": "Microsoft JhengHei"
 };
+
+const EXTENDED_PPTX_FONT_MAPPING: Record<string, string> = {
+  ...PPTX_FONT_MAPPING,
+  "Microsoft JhengHei Light": "Microsoft JhengHei",
+  "微軟正黑體": "Microsoft JhengHei",
+  "微軟正黑體 UI": "Microsoft JhengHei",
+  "微軟正黑體 Light": "Microsoft JhengHei",
+  "微软正黑体": "Microsoft JhengHei",
+  "Microsoft YaHei": "Microsoft YaHei",
+  "Microsoft YaHei UI": "Microsoft YaHei",
+  "微软雅黑": "Microsoft YaHei",
+  "微软雅黑 Light": "Microsoft YaHei",
+  "微軟雅黑": "Microsoft YaHei",
+  PMingLiU: "MingLiU",
+  "新細明體": "MingLiU",
+  "細明體": "MingLiU",
+  "新细明体": "MingLiU",
+  "DFKai-SB": "DFKai-SB",
+  "標楷體": "DFKai-SB",
+  "标楷体": "DFKai-SB",
+  SimSun: "SimSun",
+  "宋體": "SimSun",
+  "宋体": "SimSun",
+  SimHei: "Microsoft YaHei",
+  "黑體": "Microsoft YaHei",
+  "黑体": "Microsoft YaHei",
+  "Noto Serif CJK TC": "MingLiU"
+};
+
+const CANVAS_FONT_ALIASES: Array<{ family: string; alias: string }> = [
+  { family: "Microsoft JhengHei", alias: "Microsoft JhengHei UI" },
+  { family: "Microsoft JhengHei", alias: "微軟正黑體" },
+  { family: "Microsoft JhengHei", alias: "微軟正黑體 UI" },
+  { family: "Microsoft JhengHei", alias: "微軟正黑體 Light" },
+  { family: "Microsoft YaHei", alias: "微软雅黑" },
+  { family: "Microsoft YaHei", alias: "微軟雅黑" },
+  { family: "MingLiU", alias: "PMingLiU" },
+  { family: "MingLiU", alias: "新細明體" },
+  { family: "MingLiU", alias: "細明體" },
+  { family: "DFKai-SB", alias: "標楷體" },
+  { family: "SimSun", alias: "宋體" },
+  { family: "SimSun", alias: "宋体" }
+];
+
+const CANVAS_FONT_PREFERENCES = [
+  "Microsoft JhengHei",
+  "Microsoft YaHei",
+  "MingLiU",
+  "DFKai-SB",
+  "SimSun",
+  "Arial"
+];
+
+let canvasFontsLoaded = false;
+
+const ensureCanvasFontsLoaded = () => {
+  if (canvasFontsLoaded) {
+    return;
+  }
+
+  canvasFontsLoaded = true;
+
+  for (const fontDir of PPTX_FONT_DIRS) {
+    try {
+      GlobalFonts.loadFontsFromDir(fontDir);
+    } catch {
+      // Keep the existing canvas defaults when a font directory cannot be scanned.
+    }
+  }
+
+  for (const { family, alias } of CANVAS_FONT_ALIASES) {
+    if (GlobalFonts.has(family)) {
+      GlobalFonts.setAlias(family, alias);
+    }
+  }
+};
+
+const resolveCanvasFontFamily = () => {
+  ensureCanvasFontsLoaded();
+  return CANVAS_FONT_PREFERENCES.find((family) => GlobalFonts.has(family)) ?? "sans-serif";
+};
+
+const quoteFontFamily = (family: string) => (family.includes(" ") ? `"${family}"` : family);
+const escapePowerShellString = (value: string) => value.replace(/'/g, "''");
 
 type ProgressReporter = (progress: { stage: string; percent: number; detail?: string | null }) => void;
 type ProjectStore = ReturnType<typeof createProjectStore>;
@@ -214,10 +300,12 @@ const normalizePowerPointExportName = (fileName: string) => {
 };
 
 const renderPptxSlidesWithPowerPoint = async (sourcePath: string, outputDir: string) => {
+  const escapedSourcePath = escapePowerShellString(sourcePath);
+  const escapedOutputDir = escapePowerShellString(outputDir);
   const script = [
     "$ErrorActionPreference='Stop'",
-    "$src=$args[0]",
-    "$out=$args[1]",
+    `$src='${escapedSourcePath}'`,
+    `$out='${escapedOutputDir}'`,
     "New-Item -ItemType Directory -Path $out -Force | Out-Null",
     "$ppt = New-Object -ComObject PowerPoint.Application",
     "$ppt.Visible = -1",
@@ -229,7 +317,7 @@ const renderPptxSlidesWithPowerPoint = async (sourcePath: string, outputDir: str
 
   await execFileAsync(
     POWERSHELL_PATH,
-    ["-NoProfile", "-NonInteractive", "-Command", script, sourcePath, outputDir],
+    ["-NoProfile", "-NonInteractive", "-Command", script],
     { windowsHide: true, maxBuffer: 10 * 1024 * 1024 }
   );
 
@@ -277,7 +365,7 @@ const renderPptxSlidesWithLibrary = async (sourcePath: string, outputDir: string
     width: 1600,
     logLevel: "warn",
     fontDirs: PPTX_FONT_DIRS,
-    fontMapping: PPTX_FONT_MAPPING
+    fontMapping: EXTENDED_PPTX_FONT_MAPPING
   });
 
   const results: SlideImageAsset[] = [];
@@ -316,23 +404,81 @@ const renderPptxSlides = async (sourcePath: string, outputDir: string): Promise<
   }
 };
 
+const isCjkCharacter = (value: string) => /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\uac00-\ud7af]/u.test(value);
+
+const tokenizeForWrap = (text: string) => {
+  const tokens: string[] = [];
+  let buffer = "";
+
+  for (const char of text.replace(/\r/g, "")) {
+    if (char === "\n") {
+      if (buffer) {
+        tokens.push(buffer);
+        buffer = "";
+      }
+      tokens.push("\n");
+      continue;
+    }
+
+    if (/\s/u.test(char)) {
+      if (buffer) {
+        tokens.push(buffer);
+        buffer = "";
+      }
+      tokens.push(char);
+      continue;
+    }
+
+    if (isCjkCharacter(char)) {
+      if (buffer) {
+        tokens.push(buffer);
+        buffer = "";
+      }
+      tokens.push(char);
+      continue;
+    }
+
+    buffer += char;
+  }
+
+  if (buffer) {
+    tokens.push(buffer);
+  }
+
+  return tokens;
+};
+
 const wrapText = (context: SKRSContext2D, text: string, maxWidth: number) => {
-  const words = text.split(/\s+/).filter(Boolean);
+  const tokens = tokenizeForWrap(text);
   const lines: string[] = [];
   let currentLine = "";
 
-  for (const word of words) {
-    const nextLine = currentLine ? `${currentLine} ${word}` : word;
-    if (context.measureText(nextLine).width > maxWidth && currentLine) {
-      lines.push(currentLine);
-      currentLine = word;
-    } else {
-      currentLine = nextLine;
+  for (const token of tokens) {
+    if (token === "\n") {
+      if (currentLine.trim()) {
+        lines.push(currentLine.trimEnd());
+      }
+      currentLine = "";
+      continue;
     }
+
+    const nextToken = currentLine ? token : token.replace(/^\s+/u, "");
+    if (!nextToken) {
+      continue;
+    }
+
+    const nextLine = `${currentLine}${nextToken}`;
+    if (currentLine && context.measureText(nextLine).width > maxWidth) {
+      lines.push(currentLine.trimEnd());
+      currentLine = token.trimStart();
+      continue;
+    }
+
+    currentLine = nextLine;
   }
 
-  if (currentLine) {
-    lines.push(currentLine);
+  if (currentLine.trim()) {
+    lines.push(currentLine.trimEnd());
   }
 
   return lines;
@@ -343,7 +489,7 @@ const renderFallbackTextImages = async (
   outputDir: string,
   sourceLabel: string
 ) => {
-  const family = GlobalFonts.has("Microsoft JhengHei") ? "Microsoft JhengHei" : GlobalFonts.has("Arial") ? "Arial" : "sans-serif";
+  const family = quoteFontFamily(resolveCanvasFontFamily());
   const width = 1600;
   const height = 900;
   const results: SlideImageAsset[] = [];
@@ -390,27 +536,38 @@ const renderFallbackTextImages = async (
 };
 
 const renderPdfSlides = async (sourcePath: string, outputDir: string): Promise<ImageRenderResult> => {
-  const outputFolder = path.isAbsolute(outputDir) ? path.relative(process.cwd(), outputDir) : outputDir;
+  await ensureDir(outputDir);
   const pngPages = await pdfToPng(sourcePath, {
-    outputFolder,
     outputFileMaskFunc: (pageNumber) => `slide-${pageNumber}.png`,
     viewportScale: 2,
     useSystemFonts: false,
     disableFontFace: true,
     processPagesInParallel: true,
     concurrencyLimit: 4,
-    returnPageContent: false
+    returnPageContent: true
   });
+
+  const slides: SlideImageAsset[] = [];
+
+  for (const page of pngPages) {
+    if (!page.content) {
+      throw new Error(`PDF page ${page.pageNumber} did not return PNG content.`);
+    }
+
+    const imagePath = path.join(outputDir, page.name);
+    await fs.writeFile(imagePath, page.content);
+    slides.push({
+      slideNumber: page.pageNumber,
+      imagePath,
+      width: page.width,
+      height: page.height
+    });
+  }
 
   return {
     renderer: "pdf",
     details: "使用 pdf-to-png-converter 轉圖",
-    slides: pngPages.map((page) => ({
-      slideNumber: page.pageNumber,
-      imagePath: path.isAbsolute(page.path) ? page.path : path.join(process.cwd(), page.path),
-      width: page.width,
-      height: page.height
-    }))
+    slides
   };
 };
 
@@ -582,7 +739,6 @@ const buildSlideRecords = async (input: {
       imageHeight: imageEntry?.height ?? null
     });
 
-    slide.audioAsset.slideId = slide.id;
     slides.push(slide);
   }
 
@@ -742,7 +898,8 @@ export const createInitialWorkspace = async (store: ProjectStore, projectName: s
   const workspace: ProjectWorkspaceState = {
     project: draft,
     slides: [],
-    selectedSlideId: null
+    selectedSlideId: null,
+    exportJobs: []
   };
 
   await store.saveWorkspace(workspace);
@@ -777,8 +934,10 @@ export const hydrateLegacyWorkspace = (workspace: ProjectWorkspaceState): Projec
   ...workspace,
   project: {
     ...workspace.project,
-    analysisProvider: workspace.project.analysisProvider ?? "mock-local-analysis"
+    analysisProvider: workspace.project.analysisProvider ?? "mock-local-analysis",
+    narrationProvider: workspace.project.narrationProvider ?? null
   },
+  exportJobs: workspace.exportJobs ?? [],
   slides: workspace.slides.map((slide) => {
     const legacyAnalysis = slide.analysisResult as typeof slide.analysisResult & {
       structuredNotes?: typeof slide.analysisResult.structuredFields;
@@ -847,7 +1006,27 @@ export const hydrateLegacyWorkspace = (workspace: ProjectWorkspaceState): Projec
                 ]
               : [],
             updatedAt: legacyUserEdit?.updatedAt ?? null
+          },
+      audioAsset: slide.audioAsset
+        ? {
+            ...createEmptyAudioAsset(slide.id),
+            ...slide.audioAsset,
+            slideId: slide.audioAsset.slideId || slide.id,
+            voiceName: slide.audioAsset.voiceName ?? null,
+            transcript: slide.audioAsset.transcript ?? "",
+            errorMessage: slide.audioAsset.errorMessage ?? null
           }
+        : createEmptyAudioAsset(slide.id),
+      subtitleAsset: slide.subtitleAsset
+        ? {
+            ...createEmptySubtitleAsset(slide.id),
+            ...slide.subtitleAsset,
+            slideId: slide.subtitleAsset.slideId || slide.id,
+            source: slide.subtitleAsset.source ?? "generated",
+            cues: slide.subtitleAsset.cues ?? [],
+            errorMessage: slide.subtitleAsset.errorMessage ?? null
+          }
+        : createEmptySubtitleAsset(slide.id)
     };
   })
 });

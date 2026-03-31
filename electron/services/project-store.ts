@@ -44,7 +44,13 @@ export const createProjectStore = (workspaceRoot: string) => {
       ensureDir(path.join(projectDir, "slides", "images")),
       ensureDir(path.join(projectDir, "slides", "text")),
       ensureDir(path.join(projectDir, "audio")),
+      ensureDir(path.join(projectDir, "audio", "narration")),
+      ensureDir(path.join(projectDir, "audio", "subtitles")),
       ensureDir(path.join(projectDir, "exports")),
+      ensureDir(path.join(projectDir, "exports", "audio")),
+      ensureDir(path.join(projectDir, "exports", "scripts")),
+      ensureDir(path.join(projectDir, "exports", "video")),
+      ensureDir(path.join(projectDir, "exports", "packages")),
       ensureDir(path.join(projectDir, "notes")),
       ensureDir(path.join(projectDir, "analysis"))
     ]);
@@ -101,11 +107,19 @@ export const createProjectStore = (workspaceRoot: string) => {
     const projectDir = getProjectDir(projectId);
     await Promise.all([
       fs.rm(path.join(projectDir, "slides"), { recursive: true, force: true }),
-      fs.rm(path.join(projectDir, "analysis"), { recursive: true, force: true })
+      fs.rm(path.join(projectDir, "analysis"), { recursive: true, force: true }),
+      fs.rm(path.join(projectDir, "audio"), { recursive: true, force: true }),
+      fs.rm(path.join(projectDir, "exports"), { recursive: true, force: true })
     ]);
     await ensureDir(path.join(projectDir, "slides", "images"));
     await ensureDir(path.join(projectDir, "slides", "text"));
     await ensureDir(path.join(projectDir, "analysis"));
+    await ensureDir(path.join(projectDir, "audio", "narration"));
+    await ensureDir(path.join(projectDir, "audio", "subtitles"));
+    await ensureDir(path.join(projectDir, "exports", "audio"));
+    await ensureDir(path.join(projectDir, "exports", "scripts"));
+    await ensureDir(path.join(projectDir, "exports", "video"));
+    await ensureDir(path.join(projectDir, "exports", "packages"));
   };
 
   return {

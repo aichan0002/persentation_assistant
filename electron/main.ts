@@ -9,6 +9,13 @@ import {
   importProjectSource,
   reanalyzeSlide
 } from "./services/import-service";
+import {
+  exportFinalVideo,
+  exportPerSlideAudioFiles,
+  exportProjectPackage,
+  exportScripts
+} from "./services/export-service";
+import { generateNarrationForAllSlides, generateNarrationForSlide } from "./services/tts-service";
 import { createProjectStore, ensureDir, toPosix } from "./services/project-store";
 
 const APP_NAME = "Presentation Coach Assistant";
@@ -19,12 +26,62 @@ const taskProgressByProject = new Map<string, TaskProgress>();
 const workspaceRoot = path.join(app.getPath("userData"), "workspace");
 const projectStore = createProjectStore(workspaceRoot);
 
+const emptyTaskProgress = (): TaskProgress => ({
+  active: false,
+  stage: "",
+  percent: 0,
+  detail: null
+});
+
 const setTaskProgress = (projectId: string, progress: TaskProgress) => {
   taskProgressByProject.set(projectId, progress);
 };
 
 const clearTaskProgress = (projectId: string) => {
   taskProgressByProject.delete(projectId);
+};
+
+const runProjectTask = async <T>(
+  projectId: string,
+  initialStage: string,
+  task: (reportProgress: (progress: { stage: string; percent: number; detail?: string | null }) => void) => Promise<T>
+) => {
+  setTaskProgress(projectId, {
+    active: true,
+    stage: initialStage,
+    percent: 0,
+    detail: null
+  });
+
+  try {
+    const result = await task((progress) => {
+      setTaskProgress(projectId, {
+        active: true,
+        stage: progress.stage,
+        percent: progress.percent,
+        detail: progress.detail ?? null
+      });
+    });
+
+    setTaskProgress(projectId, {
+      active: true,
+      stage: "完成",
+      percent: 100,
+      detail: null
+    });
+    setTimeout(() => clearTaskProgress(projectId), 1500);
+    return result;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    setTaskProgress(projectId, {
+      active: true,
+      stage: "失敗",
+      percent: 100,
+      detail: message
+    });
+    setTimeout(() => clearTaskProgress(projectId), 3500);
+    throw error;
+  }
 };
 
 const createWindow = async () => {
@@ -93,38 +150,24 @@ ipcMain.handle("projects:import-source", async (_event, projectId: string) => {
   const sourceType = sourcePath.toLowerCase().endsWith(".pptx") ? "pptx" : "pdf";
 
   try {
-    setTaskProgress(projectId, {
-      active: true,
-      stage: "開始匯入",
-      percent: 0,
-      detail: path.basename(sourcePath)
-    });
-
-    return await importProjectSource({
-      store: projectStore,
-      projectId,
-      sourcePath,
-      sourceType,
-      reportProgress: ({ stage, percent, detail }) => {
-        setTaskProgress(projectId, {
-          active: true,
-          stage,
-          percent,
-          detail: detail ?? null
-        });
-      }
-    });
+    return await runProjectTask(projectId, "匯入來源檔", async (reportProgress) =>
+      importProjectSource({
+        store: projectStore,
+        projectId,
+        sourcePath,
+        sourceType,
+        reportProgress
+      })
+    );
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     throw new Error(`[import-source ${sourceType} ${sourcePath}] ${message}`);
-  } finally {
-    setTimeout(() => clearTaskProgress(projectId), 1500);
   }
 });
 
 ipcMain.handle("projects:import-explanation", async (_event, projectId: string) => {
   const result = await dialog.showOpenDialog({
-    title: "選擇補充說明文字",
+    title: "選擇補充說明檔",
     properties: ["openFile"],
     filters: [{ name: "文字檔", extensions: ["txt", "md"] }]
   });
@@ -145,23 +188,86 @@ ipcMain.handle("projects:import-explanation", async (_event, projectId: string) 
   return workspace;
 });
 
-ipcMain.handle("projects:reanalyze-slide", async (_event, projectId: string, slideId: string) => {
-  const workspace = hydrateLegacyWorkspace(await projectStore.loadWorkspace(projectId));
-  await reanalyzeSlide({
-    workspace,
-    slideId
-  });
-  await projectStore.saveWorkspace(workspace);
-  await projectStore.updateRegistryForWorkspace(workspace);
-  return workspace;
-});
+ipcMain.handle("projects:reanalyze-slide", async (_event, projectId: string, slideId: string) =>
+  runProjectTask(projectId, "重新分析頁面", async () => {
+    const workspace = hydrateLegacyWorkspace(await projectStore.loadWorkspace(projectId));
+    await reanalyzeSlide({
+      workspace,
+      slideId
+    });
+    await projectStore.saveWorkspace(workspace);
+    await projectStore.updateRegistryForWorkspace(workspace);
+    return workspace;
+  })
+);
 
-ipcMain.handle("projects:generate-debug-bundle", async (_event, projectId: string) => {
-  return generateProjectDebugBundle({
+ipcMain.handle("projects:generate-narration-slide", async (_event, projectId: string, slideId: string) =>
+  runProjectTask(projectId, "產生頁面旁白", (reportProgress) =>
+    generateNarrationForSlide({
+      store: projectStore,
+      projectId,
+      slideId,
+      reportProgress
+    })
+  )
+);
+
+ipcMain.handle("projects:generate-narration-all", async (_event, projectId: string) =>
+  runProjectTask(projectId, "批次產生旁白", (reportProgress) =>
+    generateNarrationForAllSlides({
+      store: projectStore,
+      projectId,
+      reportProgress
+    })
+  )
+);
+
+ipcMain.handle("projects:export-audio-files", async (_event, projectId: string) =>
+  runProjectTask(projectId, "匯出音檔", (reportProgress) =>
+    exportPerSlideAudioFiles({
+      store: projectStore,
+      projectId,
+      reportProgress
+    })
+  )
+);
+
+ipcMain.handle("projects:export-scripts", async (_event, projectId: string) =>
+  runProjectTask(projectId, "匯出講稿", (reportProgress) =>
+    exportScripts({
+      store: projectStore,
+      projectId,
+      reportProgress
+    })
+  )
+);
+
+ipcMain.handle("projects:export-project-package", async (_event, projectId: string) =>
+  runProjectTask(projectId, "封裝專案", (reportProgress) =>
+    exportProjectPackage({
+      store: projectStore,
+      projectId,
+      reportProgress
+    })
+  )
+);
+
+ipcMain.handle("projects:export-final-video", async (_event, projectId: string) =>
+  runProjectTask(projectId, "匯出最終影片", (reportProgress) =>
+    exportFinalVideo({
+      store: projectStore,
+      projectId,
+      reportProgress
+    })
+  )
+);
+
+ipcMain.handle("projects:generate-debug-bundle", async (_event, projectId: string) =>
+  generateProjectDebugBundle({
     store: projectStore,
     projectId
-  });
-});
+  })
+);
 
 ipcMain.handle("app:get-paths", async () => ({
   appDataRoot: toPosix(workspaceRoot),
@@ -169,14 +275,7 @@ ipcMain.handle("app:get-paths", async () => ({
 }));
 
 ipcMain.handle("projects:get-task-progress", async (_event, projectId: string) => {
-  return (
-    taskProgressByProject.get(projectId) ?? {
-      active: false,
-      stage: "",
-      percent: 0,
-      detail: null
-    }
-  );
+  return taskProgressByProject.get(projectId) ?? emptyTaskProgress();
 });
 
 ipcMain.handle("app:read-image-data-url", async (_event, imagePath: string) => {

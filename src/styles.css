@@ -139,6 +139,12 @@ textarea {
   background: #f1f7fb;
 }
 
+.status-banner.info {
+  background: #eef8f1;
+  border-color: #c9e2d1;
+  color: #28623f;
+}
+
 .status-banner.progress {
   background: #f6fbff;
   border-color: #c6deef;
@@ -269,9 +275,26 @@ textarea {
   gap: 12px;
 }
 
+.workspace-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(244, 249, 252, 0.95);
+  border: 1px solid #d9e4ec;
+}
+
+.toolbar-hint {
+  font-size: 13px;
+  color: #53687b;
+  white-space: nowrap;
+}
+
 .workspace-layout {
   display: grid;
-  grid-template-columns: 280px minmax(0, 1fr) 360px;
+  grid-template-columns: 360px minmax(0, 1fr) 360px;
   gap: 12px;
   min-height: 0;
   flex: 1;
@@ -297,8 +320,9 @@ textarea {
 
 .slide-thumb {
   display: flex;
-  gap: 10px;
-  padding: 10px;
+  align-items: stretch;
+  gap: 12px;
+  padding: 12px;
   text-align: left;
 }
 
@@ -308,8 +332,8 @@ textarea {
 }
 
 .slide-thumb-image {
-  width: 76px;
-  min-width: 76px;
+  width: 124px;
+  min-width: 124px;
   aspect-ratio: 16 / 9;
   border-radius: 10px;
   display: grid;
@@ -318,18 +342,99 @@ textarea {
   color: #27445f;
   font-weight: 700;
   overflow: hidden;
+  border: 1px solid #d7e3ec;
 }
 
 .slide-thumb-image img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
+  background: #fff;
 }
 
-.slide-thumb-meta {
+.slide-thumb-body {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.slide-thumb-header,
+.slide-thumb-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.slide-thumb-number,
+.slide-thumb-duration,
+.slide-thumb-status,
+.slide-thumb-footer span:last-child {
+  font-size: 12px;
+  color: #5a6e80;
+}
+
+.slide-thumb-number {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: #e9f2f9;
+  color: #1f5277;
+  font-weight: 700;
+}
+
+.slide-thumb-duration {
+  font-weight: 700;
+  color: #27445f;
+}
+
+.slide-thumb-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.4;
+}
+
+.slide-thumb-summary {
+  margin: 0;
+  color: #4f6476;
+  font-size: 13px;
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.slide-thumb-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: #edf3f8;
+  border: 1px solid #d9e4ec;
+}
+
+.slide-thumb-status.is-completed {
+  background: #eef8f1;
+  border-color: #c9e2d1;
+  color: #28623f;
+}
+
+.slide-thumb-status.is-pending {
+  background: #fff6e8;
+  border-color: #ecd4a7;
+  color: #8a5a08;
+}
+
+.slide-thumb-status.is-failed {
+  background: #fff1f3;
+  border-color: #efc4cb;
+  color: #8a2135;
 }
 
 .slide-preview {
@@ -399,10 +504,13 @@ textarea {
 
 .nav-actions,
 .export-actions,
-.workspace-actions {
+.workspace-actions,
+.playback-actions,
+.action-cluster {
   display: flex;
   gap: 8px;
   align-items: center;
+  flex-wrap: wrap;
 }
 
 .jump-control {
@@ -418,4 +526,56 @@ textarea {
 .workspace-empty,
 .empty-state {
   color: #53687b;
+}
+
+.playback-status-card,
+.subtitle-card,
+.narration-card,
+.export-job {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #f7fafc;
+  border: 1px solid #d9e4ec;
+}
+
+.subtitle-card p,
+.narration-card p,
+.export-job span {
+  margin: 0;
+  line-height: 1.5;
+  color: #42576a;
+  word-break: break-word;
+}
+
+.export-history {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  flex: 1;
+}
+
+.export-job.completed {
+  background: #eef8f1;
+  border-color: #c9e2d1;
+}
+
+.export-job.failed {
+  background: #fff2f3;
+  border-color: #efc4cb;
+}
+
+.audio-status {
+  font-size: 12px;
+  color: #5a6e80;
+}
+
+.audio-status.is-ready {
+  color: #28623f;
+}
+
+.audio-status.is-failed {
+  color: #8a2135;
 }

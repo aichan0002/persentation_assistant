@@ -13,10 +13,16 @@ declare global {
       importSource: (projectId: string) => Promise<ProjectWorkspaceState | null>;
       importExplanation: (projectId: string) => Promise<ProjectWorkspaceState | null>;
       reanalyzeSlide: (projectId: string, slideId: string) => Promise<ProjectWorkspaceState>;
+      generateNarrationForSlide: (projectId: string, slideId: string) => Promise<ProjectWorkspaceState>;
+      generateNarrationForAllSlides: (projectId: string) => Promise<ProjectWorkspaceState>;
+      exportAudioFiles: (projectId: string) => Promise<{ workspace: ProjectWorkspaceState; outputPath: string }>;
+      exportScripts: (projectId: string) => Promise<{ workspace: ProjectWorkspaceState; outputPath: string }>;
+      exportProjectPackage: (projectId: string) => Promise<{ workspace: ProjectWorkspaceState; outputPath: string }>;
+      exportFinalVideo: (projectId: string) => Promise<{ workspace: ProjectWorkspaceState; outputPath: string }>;
       getTaskProgress: (projectId: string) => Promise<TaskProgress>;
       generateDebugBundle: (projectId: string) => Promise<{ reportPath: string; debugDir: string }>;
       readImageDataUrl: (imagePath: string) => Promise<string | null>;
-      getAppPaths: () => Promise<{ appDataRoot: string; projectsRoot: string; }>;
+      getAppPaths: () => Promise<{ appDataRoot: string; projectsRoot: string }>;
     };
   }
 }

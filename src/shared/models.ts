@@ -33,23 +33,53 @@ export type UserEdit = {
   updatedAt: string | null;
 };
 
+export type AudioAssetStatus = "not_generated" | "queued" | "ready" | "failed";
+
 export type AudioAsset = {
   id: string;
   slideId: string;
   provider: string;
-  status: "not_generated" | "queued" | "ready" | "failed";
+  voiceName: string | null;
+  status: AudioAssetStatus;
   filePath: string | null;
   durationMs: number | null;
+  transcript: string;
   createdAt: string | null;
+  errorMessage: string | null;
 };
+
+export type SubtitleCue = {
+  id: string;
+  startMs: number;
+  endMs: number;
+  text: string;
+};
+
+export type SubtitleAsset = {
+  id: string;
+  slideId: string;
+  source: "generated" | "manual";
+  status: AudioAssetStatus;
+  filePath: string | null;
+  srtPath: string | null;
+  vttPath: string | null;
+  cues: SubtitleCue[];
+  createdAt: string | null;
+  errorMessage: string | null;
+};
+
+export type ExportJobKind = "audio-files" | "scripts" | "video" | "project-package";
+export type ExportJobStatus = "idle" | "queued" | "running" | "completed" | "failed";
 
 export type ExportJob = {
   id: string;
   projectId: string;
-  type: "script" | "audio" | "video" | "project";
-  status: "idle" | "queued" | "running" | "completed" | "failed";
+  kind: ExportJobKind;
+  status: ExportJobStatus;
   outputPath: string | null;
   createdAt: string;
+  detail: string | null;
+  errorMessage: string | null;
 };
 
 export type SlideRecord = {
@@ -65,6 +95,7 @@ export type SlideRecord = {
   analysisResult: AnalysisResult;
   userEdit: UserEdit;
   audioAsset: AudioAsset;
+  subtitleAsset: SubtitleAsset;
 };
 
 export type ProjectRecord = {
@@ -77,6 +108,7 @@ export type ProjectRecord = {
   explanationTextPath: string | null;
   totalDurationSeconds: number;
   analysisProvider: string;
+  narrationProvider: string | null;
 };
 
 export type AppProjectSummary = {
@@ -93,6 +125,7 @@ export type ProjectWorkspaceState = {
   project: ProjectRecord;
   slides: SlideRecord[];
   selectedSlideId: string | null;
+  exportJobs: ExportJob[];
 };
 
 export type TaskProgress = {
@@ -114,14 +147,14 @@ const nowIso = () => new Date().toISOString();
 const makeId = (prefix: string) => `${prefix}_${Math.random().toString(36).slice(2, 10)}`;
 
 export const createDefaultStructuredFields = (slideNumber: number, title?: string): SlideStructuredFields => ({
-  slideObjective: title ? `Explain the purpose of "${title}" clearly.` : `Explain the purpose of slide ${slideNumber}.`,
-  keyMessage: "Clarify the main point the audience should remember.",
+  slideObjective: title ? `說清楚「${title}」這頁想傳達的目的。` : `說清楚第 ${slideNumber} 頁的目的。`,
+  keyMessage: "整理這頁最需要觀眾記住的一句話。",
   narrationDraft: "",
   recommendedDurationSeconds: 45,
-  transitionNote: "Bridge naturally into the next slide.",
-  visualExplanationNote: "Call out the chart, layout, or visual evidence on this slide.",
+  transitionNote: "自然銜接到下一頁的比較、做法或結論。",
+  visualExplanationNote: "指出畫面中的主要結構，再連回這頁結論。",
   importantTerms: "",
-  possibleAudienceQuestion: "What follow-up question is most likely here?",
+  possibleAudienceQuestion: "想像聽眾在這一頁最可能追問什麼。",
   subtitleText: "",
   notes: ""
 });
@@ -129,7 +162,7 @@ export const createDefaultStructuredFields = (slideNumber: number, title?: strin
 export const createEmptyAnalysisResult = (slideNumber: number, title?: string): AnalysisResult => ({
   provider: "mock-local-analysis",
   status: "idle",
-  summary: "No analysis has been generated yet.",
+  summary: "尚未產生分析。",
   structuredFields: createDefaultStructuredFields(slideNumber, title),
   createdAt: null,
   errorMessage: null
@@ -140,6 +173,43 @@ export const createEmptyUserEdit = (): UserEdit => ({
   durationSeconds: null,
   touchedFields: [],
   updatedAt: null
+});
+
+export const createEmptyAudioAsset = (slideId: string): AudioAsset => ({
+  id: makeId("audio"),
+  slideId,
+  provider: "windows-sapi-zh-tw",
+  voiceName: null,
+  status: "not_generated",
+  filePath: null,
+  durationMs: null,
+  transcript: "",
+  createdAt: null,
+  errorMessage: null
+});
+
+export const createEmptySubtitleAsset = (slideId: string): SubtitleAsset => ({
+  id: makeId("subtitle"),
+  slideId,
+  source: "generated",
+  status: "not_generated",
+  filePath: null,
+  srtPath: null,
+  vttPath: null,
+  cues: [],
+  createdAt: null,
+  errorMessage: null
+});
+
+export const createExportJob = (projectId: string, kind: ExportJobKind): ExportJob => ({
+  id: makeId("export"),
+  projectId,
+  kind,
+  status: "queued",
+  outputPath: null,
+  createdAt: nowIso(),
+  detail: null,
+  errorMessage: null
 });
 
 export const createProjectDraft = (name: string): ProjectRecord => {
@@ -153,7 +223,8 @@ export const createProjectDraft = (name: string): ProjectRecord => {
     sourceFiles: [],
     explanationTextPath: null,
     totalDurationSeconds: 0,
-    analysisProvider: "mock-local-analysis"
+    analysisProvider: "mock-local-analysis",
+    narrationProvider: null
   };
 };
 
@@ -166,28 +237,24 @@ export const createImportedSlideRecord = (input: {
   imagePath: string | null;
   imageWidth: number | null;
   imageHeight: number | null;
-}): SlideRecord => ({
-  id: makeId(`slide${input.slideNumber}`),
-  projectId: input.projectId,
-  slideNumber: input.slideNumber,
-  title: input.title,
-  sourceText: input.sourceText,
-  sourceTextPath: input.sourceTextPath,
-  imagePath: input.imagePath,
-  imageWidth: input.imageWidth,
-  imageHeight: input.imageHeight,
-  analysisResult: createEmptyAnalysisResult(input.slideNumber, input.title),
-  userEdit: createEmptyUserEdit(),
-  audioAsset: {
-    id: makeId("audio"),
-    slideId: "",
-    provider: "mock-tts",
-    status: "not_generated",
-    filePath: null,
-    durationMs: null,
-    createdAt: null
-  }
-});
+}): SlideRecord => {
+  const slideId = makeId(`slide${input.slideNumber}`);
+  return {
+    id: slideId,
+    projectId: input.projectId,
+    slideNumber: input.slideNumber,
+    title: input.title,
+    sourceText: input.sourceText,
+    sourceTextPath: input.sourceTextPath,
+    imagePath: input.imagePath,
+    imageWidth: input.imageWidth,
+    imageHeight: input.imageHeight,
+    analysisResult: createEmptyAnalysisResult(input.slideNumber, input.title),
+    userEdit: createEmptyUserEdit(),
+    audioAsset: createEmptyAudioAsset(slideId),
+    subtitleAsset: createEmptySubtitleAsset(slideId)
+  };
+};
 
 export const getEffectiveSlideFields = (slide: SlideRecord): SlideStructuredFields => ({
   ...slide.analysisResult.structuredFields,
@@ -198,6 +265,21 @@ export const getEffectiveSlideFields = (slide: SlideRecord): SlideStructuredFiel
 
 export const getEffectiveDurationSeconds = (slide: SlideRecord) =>
   slide.userEdit.durationSeconds ?? slide.analysisResult.structuredFields.recommendedDurationSeconds;
+
+export const getNarrationText = (slide: SlideRecord) => {
+  const fields = getEffectiveSlideFields(slide);
+  const narration = fields.narrationDraft.trim();
+  if (narration) {
+    return narration;
+  }
+
+  const keyMessage = fields.keyMessage.trim();
+  if (keyMessage) {
+    return keyMessage;
+  }
+
+  return slide.sourceText.trim() || getSlideDisplayTitle(slide);
+};
 
 export const computeTotalDuration = (slides: SlideRecord[]) =>
   slides.reduce((acc, slide) => acc + getEffectiveDurationSeconds(slide), 0);

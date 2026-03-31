@@ -14,6 +14,30 @@ const api = {
     ipcRenderer.invoke("projects:import-explanation", projectId) as Promise<ProjectWorkspaceState | null>,
   reanalyzeSlide: (projectId: string, slideId: string) =>
     ipcRenderer.invoke("projects:reanalyze-slide", projectId, slideId) as Promise<ProjectWorkspaceState>,
+  generateNarrationForSlide: (projectId: string, slideId: string) =>
+    ipcRenderer.invoke("projects:generate-narration-slide", projectId, slideId) as Promise<ProjectWorkspaceState>,
+  generateNarrationForAllSlides: (projectId: string) =>
+    ipcRenderer.invoke("projects:generate-narration-all", projectId) as Promise<ProjectWorkspaceState>,
+  exportAudioFiles: (projectId: string) =>
+    ipcRenderer.invoke("projects:export-audio-files", projectId) as Promise<{
+      workspace: ProjectWorkspaceState;
+      outputPath: string;
+    }>,
+  exportScripts: (projectId: string) =>
+    ipcRenderer.invoke("projects:export-scripts", projectId) as Promise<{
+      workspace: ProjectWorkspaceState;
+      outputPath: string;
+    }>,
+  exportProjectPackage: (projectId: string) =>
+    ipcRenderer.invoke("projects:export-project-package", projectId) as Promise<{
+      workspace: ProjectWorkspaceState;
+      outputPath: string;
+    }>,
+  exportFinalVideo: (projectId: string) =>
+    ipcRenderer.invoke("projects:export-final-video", projectId) as Promise<{
+      workspace: ProjectWorkspaceState;
+      outputPath: string;
+    }>,
   getTaskProgress: (projectId: string) =>
     ipcRenderer.invoke("projects:get-task-progress", projectId) as Promise<TaskProgress>,
   generateDebugBundle: (projectId: string) =>
@@ -21,7 +45,7 @@ const api = {
   readImageDataUrl: (imagePath: string) =>
     ipcRenderer.invoke("app:read-image-data-url", imagePath) as Promise<string | null>,
   getAppPaths: () =>
-    ipcRenderer.invoke("app:get-paths") as Promise<{ appDataRoot: string; projectsRoot: string; }>
+    ipcRenderer.invoke("app:get-paths") as Promise<{ appDataRoot: string; projectsRoot: string }>
 };
 
 contextBridge.exposeInMainWorld("presentationCoachApi", api);
